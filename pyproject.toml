@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "adbx"
 version = "0.2.0"
-description = "Pull and push root-protected Android files and folders over ADB with fast checksum verification."
+description = "Install APK/XAPK packages and transfer root-protected Android files over ADB with checksum verification."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

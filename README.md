@@ -1,12 +1,12 @@
 # adbx
 
-透過 ADB 與 `su` root，在電腦與 Android 之間拉取、推送檔案及整個資料夾，包含應用程式私有目錄。傳輸使用 CRC-32 或 MD5 校驗，驗證成功後才將暫存內容移至目的路徑，並保留來源資料。
+透過 ADB 安裝 `.apk`／`.xapk`，並以 `su` root 在電腦與 Android 之間拉取、推送檔案及整個資料夾，包含應用程式私有目錄。傳輸使用 CRC-32 或 MD5 校驗，驗證成功後才將暫存內容移至目的路徑，並保留來源資料。
 
 ## 環境需求
 
 - **電腦**：Windows、macOS 或 Linux。從原始碼執行需要 Python 3.10 以上，無第三方 Python 執行期依賴；獨立執行檔不需另裝 Python。
 - **ADB**：安裝 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，開啟 Android 的 USB 偵錯並授權電腦連線。
-- **Root 與校驗工具**：裝置可透過 `su -c` 取得 root，並提供 `stat`、`cat`，以及相容的 `crc32` 或 `md5sum`；也會偵測 `toybox crc32`、`busybox crc32`。首次使用時需允許 ADB shell 的 root 請求。
+- **Root 與校驗工具（`pull`／`push`）**：裝置可透過 `su -c` 取得 root，並提供 `stat`、`cat`，以及相容的 `crc32` 或 `md5sum`；也會偵測 `toybox crc32`、`busybox crc32`。首次使用時需允許 ADB shell 的 root 請求。`install` 不需要 root。
 - **拉取資料夾**：裝置另需 `find`（支援 `-exec … {} +`）、`tar`、`tee`、`mkfifo` 與 `mktemp`。
 - **推送資料**：裝置另需 `head`（支援 `-c`）、`mkdir`、`mv`（支援 `-T` 與 `-n`）、`rm` 與 `sleep`。
 - **選用加速工具**：`dd` 用於單檔分段傳輸，缺少時改用單路；`gzip` 用於串流壓縮，自動模式在缺少必要工具時不壓縮。
@@ -34,7 +34,7 @@ python -m pip install -e .
 | macOS Intel | `adbx-macos-x86_64.tar.gz` | `adbx` |
 | macOS Apple Silicon | `adbx-macos-arm64.tar.gz` | `adbx` |
 
-解壓後，Windows PowerShell 使用 `.\adbx.exe`，macOS／Linux 使用 `./adbx`，取代下方範例中的 `python -m adbx`。執行檔已內含 Python，仍需另外準備 ADB 與已授權的 root 裝置。
+解壓後，Windows PowerShell 使用 `.\adbx.exe`，macOS／Linux 使用 `./adbx`，取代下方範例中的 `python -m adbx`。執行檔已內含 Python，仍需另外準備 ADB 與已授權的裝置。
 
 Linux 版本在 Ubuntu 22.04 上建置。發布流程另產生 `SHA256SUMS`，供核對下載的壓縮檔。
 
@@ -46,7 +46,7 @@ Linux 版本在 Ubuntu 22.04 上建置。發布流程另產生 `SHA256SUMS`，�
 python -m adbx --adb "C:\Android\platform-tools\adb.exe" devices
 ```
 
-多台裝置連線時，使用 `-s DEVICE_SERIAL` 選擇序號。`--adb` 與 `-s` 都必須放在 `devices`、`pull`、`push` 子指令之前；手機來源與目的路徑均須為絕對路徑。
+多台裝置連線時，使用 `-s DEVICE_SERIAL` 選擇序號。`--adb` 與 `-s` 都必須放在 `devices`、`install`、`pull`、`push` 子指令之前；手機來源與目的路徑均須為絕對路徑。
 
 ## 快速開始
 
@@ -91,9 +91,22 @@ python -m adbx pull /data/user/0/com.example.app/files/large.log ./large.log --j
 
 ```powershell
 python -m adbx --help
+python -m adbx install --help
 python -m adbx pull --help
 python -m adbx push --help
 ```
+
+## 安裝 Android 套件
+
+```powershell
+python -m adbx install ./app.apk
+python -m adbx install "./遊戲.xapk"
+python -m adbx -s DEVICE_SERIAL install ./app.apk -r
+```
+
+`-r`／`--replace` 更新已安裝的應用程式並保留資料。單一 APK 使用 `adb install`；XAPK 中的多個 APK 使用 `adb install-multiple` 一起安裝，`Android/obb/` 下的擴充資料複製至 `/sdcard/Android/obb/` 對應路徑，取代同名檔案。XAPK 的 APK 與 OBB 會先解壓至本機暫存目錄並檢查 ZIP CRC，需有足夠空間；完成、失敗或取消後清除本機暫存。
+
+安裝失敗會回報 ADB 原始錯誤。若 APK 已安裝而 OBB 複製失敗，會明確回報部分完成；已安裝的 APK 與已複製的 OBB 不會回復，修正問題後可加 `-r` 重試。
 
 ## 傳輸方式
 
@@ -122,7 +135,7 @@ python -m adbx push --help
 
 ## 測試
 
-預設不連接手機，涵蓋二進位串流、分段傳輸、壓縮損毀、來源變動、校驗失敗、覆寫與取消清理：
+預設不連接手機，涵蓋 APK／XAPK 安裝命令、OBB 複製、封裝路徑檢查、二進位串流、分段傳輸、壓縮損毀、來源變動、校驗失敗、覆寫與取消清理：
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -147,7 +160,7 @@ python -m unittest tests.test_device.DeviceTests.test_over_four_gib -v
 
 ## 建置與發布
 
-[Release 工作流程](.github/workflows/release.yml)使用 Python 3.12，在四個目標平台執行不連接手機的測試，再以 PyInstaller 打包，並於專案目錄外測試解壓後執行檔的 `--help`、`pull --help` 與 `push --help`。
+[Release 工作流程](.github/workflows/release.yml)使用 Python 3.12，在四個目標平台執行不連接手機的測試，再以 PyInstaller 打包，並於專案目錄外測試解壓後執行檔的 `--help`、`install --help`、`pull --help` 與 `push --help`。
 
 本機打包使用 [requirements-build.txt](requirements-build.txt) 中的依賴：
 

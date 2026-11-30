@@ -7,6 +7,7 @@ import sys
 import time
 
 from .adb import AdbClient, AdbError, hash_label
+from .install import install
 from .push import DirectoryPushResult, push
 from .transfer import DirectoryPullResult, pull
 
@@ -60,12 +61,15 @@ def main(argv: list[str] | None = None) -> int:
     """Parse CLI arguments and return 0 on success, 1 on failure, or 130 on cancel."""
     parser = argparse.ArgumentParser(
         prog="adbx",
-        description="透過 su root 拉取或推送 Android 檔案與資料夾，並以 CRC-32 或 MD5 驗證。",
+        description="透過 ADB 安裝 APK，或以 su root 拉取、推送 Android 檔案與資料夾。",
     )
     parser.add_argument("--adb", default="adb", help="adb 執行檔路徑（預設：PATH 中的 adb）")
     parser.add_argument("-s", "--serial", help="裝置序號；多台裝置時請指定")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="列出 ADB 裝置")
+    install_parser = commands.add_parser("install", help="安裝本機 .apk 或 .xapk 套件")
+    install_parser.add_argument("package", help="本機 .apk 或 .xapk 檔案")
+    install_parser.add_argument("-r", "--replace", action="store_true", help="更新已安裝的應用程式並保留資料")
     pull_parser = commands.add_parser("pull", help="拉取檔案或整個資料夾（保留手機來源）")
     pull_parser.add_argument("remote", help="手機上的檔案或資料夾絕對路徑")
     pull_parser.add_argument("local", nargs="?", help="本機目的路徑（已存在目錄下保留來源名稱；預設：目前目錄）")
@@ -91,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "devices":
             print(client.devices(), end="")
+        elif args.command == "install":
+            print(install(client, args.package, replace=args.replace, stage=progress.stage))
         else:
             transfer = push if args.command == "push" else pull
             source, destination = ((args.local, args.remote) if args.command == "push"
@@ -115,7 +121,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except KeyboardInterrupt:
         progress.finish()
-        print("已取消傳輸，暫存檔已清除。", file=sys.stderr)
+        message = ("已取消安裝，本機暫存檔已清除；請確認手機上的安裝狀態。"
+                   if args.command == "install" else "已取消傳輸，暫存檔已清除。")
+        print(message, file=sys.stderr)
         return 130
     except (AdbError, OSError) as error:
         progress.finish()

@@ -439,12 +439,33 @@ class AdbClient:
             "utf-8", errors="replace"
         )
 
+    def install_apks(self, apk_paths: list[str], *, replace: bool = False) -> str:
+        """Install APK paths as one package, optionally replacing it; return ADB output."""
+        if not apk_paths:
+            raise ValueError("至少需要一個 APK 檔案。")
+        operation = "install" if len(apk_paths) == 1 else "install-multiple"
+        options = ["-r"] if replace else []
+        output = self._run(self._command(operation, *options, *apk_paths), timeout=None)
+        return output.decode("utf-8", errors="replace").strip()
+
+    def make_directory(self, remote: str) -> None:
+        """Create a directory on the connected device through adb shell."""
+        self._validate_remote(remote)
+        script = f"mkdir -p {shlex.quote(remote)}"
+        self._run(self._command("shell", script), timeout=None)
+
+    def push_file(self, local: str, remote: str) -> str:
+        """Push one local file to an exact path on the connected device."""
+        self._validate_remote(remote)
+        output = self._run(self._command("push", local, remote), timeout=None)
+        return output.decode("utf-8", errors="replace").strip()
+
     @staticmethod
     def _run(command: list[str], timeout: float | None) -> bytes:
         try:
             result = subprocess.run(command, capture_output=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
-            raise AdbError("ADB 指令逾時；請確認手機連線與 root 授權。") from error
+            raise AdbError("ADB 指令逾時；請確認手機連線。") from error
         if result.returncode:
             detail = (result.stderr + result.stdout).decode("utf-8", errors="replace").strip()
             raise AdbError(detail or f"ADB 指令失敗（結束碼 {result.returncode}）。")
